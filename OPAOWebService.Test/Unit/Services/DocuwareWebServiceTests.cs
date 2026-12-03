@@ -1,93 +1,76 @@
-﻿using Microsoft.VisualStudio.TestPlatform.CommunicationUtilities.Interfaces;
 using Moq;
-using NUnit.Framework;
-using OPAOWebService.DTO.Responses;
+using OPAOWebService.Business.Interfaces;
+using OPAOWebService.Data.Constants;
+using OPAOWebService.DTO.Requests;
 using OPAOWebService.Models.DataContracts;
-using OPAOWebService.Services;
-using System;
-using System.ServiceModel;
-using CommunicationException = Microsoft.VisualStudio.TestPlatform.CommunicationUtilities.Interfaces.CommunicationException;
+using OPAOWebService.Models.Exceptions;
 
-namespace OPAOWebService.Test.Unit.Services
+namespace OPAOWebService.Test.Unit.Services;
+
+/// <summary>Exercises the real ASMX entry point with only its business dependency mocked.</summary>
+/// <remarks>Author: Joseph Adogeri. Since: 03-DEC-2026. Version: 1.0. File: DocuwareWebServiceTests.cs.</remarks>
+[TestFixture, Category("Unit")]
+public class DocuwareWebServiceTests
 {
-    [TestFixture]
-    public class DocuwareWebServiceTests
+    [TestCase(" user@example.com ", "USER@EXAMPLE.COM")]
+    [TestCase(null, null)]
+    public void Update_NormalizesAndMapsRequest(string? email, string? expectedEmail)
     {
-        private Mock<IDocuwareWebService> _serviceMock;
+        var tax = new Mock<ITaxService>(MockBehavior.Strict);
+        tax.Setup(x => x.UpdateRealPropertyValuation(It.Is<CamaResTransactionRequest>(r =>
+            r.ParcelId == "P1" && r.ReasonCode == "RES" && r.ManualCode == "A" &&
+            r.Notes == "NOTE" && r.EmailAddress == expectedEmail &&
+            r.RevisedLand == 10 && r.RevisedBldg == 20 && r.RevisedTot == 30)))
+            .Returns(TransactionStatusCodes.SUCCESS);
+        using var service = new DocuwareWebService(tax.Object);
+        var response = service.UpdateRealPropertyValuation(" p1 ", " res ", 10, 20, 30, " note ", " a ", email);
+        Assert.That(response.StatusCode, Is.EqualTo(TransactionStatusCodes.SUCCESS));
+        Assert.That(response.Message, Is.EqualTo("Success"));
+        tax.VerifyAll();
+        tax.VerifyNoOtherCalls();
+    }
 
-        [SetUp]
-        public void Setup()
-        {
-            _serviceMock = new Mock<IDocuwareWebService>();
-        }
+    [TestCase(0, null, "ParcelId")]
+    [TestCase(0, " ", "ParcelId")]
+    [TestCase(1, "", "ReasonCode")]
+    [TestCase(2, "\t", "Notes")]
+    [TestCase(3, null, "ManualCode")]
+    public void Update_MissingRequiredField_DoesNotCallBusiness(int index, string? value, string field)
+    {
+        var tax = new Mock<ITaxService>(MockBehavior.Strict);
+        var fields = new string?[] { "P1", "RES", "Note", "A" };
+        fields[index] = value;
+        using var service = new DocuwareWebService(tax.Object);
+        var response = service.UpdateRealPropertyValuation(fields[0], fields[1], 1, 2, 3, fields[2], fields[3], null);
+        Assert.That(response.StatusCode, Is.EqualTo(TransactionStatusCodes.FAILURE));
+        Assert.That(response.Message, Is.EqualTo(field + " is required."));
+        tax.VerifyNoOtherCalls();
+    }
 
-        #region Happy Path Tests (8)
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Update_BusinessException_ReturnsFailure(bool validation)
+    {
+        var tax = new Mock<ITaxService>();
+        Exception failure = validation ? new ValidationException("Invalid input") : new InvalidOperationException("Upstream failed");
+        tax.Setup(x => x.UpdateRealPropertyValuation(It.IsAny<CamaResTransactionRequest>())).Throws(failure);
+        using var service = new DocuwareWebService(tax.Object);
+        var response = service.UpdateRealPropertyValuation("P1", "RES", 1, 2, 3, "Note", "A", null);
+        Assert.That(response.StatusCode, Is.EqualTo(TransactionStatusCodes.FAILURE));
+        Assert.That(response.Message, Is.EqualTo(failure.Message));
+        tax.Verify(x => x.UpdateRealPropertyValuation(It.IsAny<CamaResTransactionRequest>()), Times.Once);
+    }
 
-        // Fixed: The method signature now matches the number of arguments in TestCase
-        [TestCase("P1", "RES", 100, 200, 300, "john.doe@gmail.com")]
-        [TestCase("C1", "COM", 5000, 10000, 15000, "john.doe@gmail.com")]
-        [TestCase("L1", "LND", 500, 0, 500, "john.doe@gmail.com")]
-        [TestCase("B1", "BLD", 0, 800, 800, "john.doe@gmail.com")]
-        public void HappyPath_StandardScenarios(string p, string r, int l, int b, int t, string e)
-        {
-            AssertHappyPath(p, r, l, b, t, e);
-        }
-
-        [Test] public void Test5_EmptyNote_ReturnsSuccess() => AssertHappyPath("P2", "RES", 1, 1, 2, "", "johdoe@gmail.com");
-        [Test] public void Test6_NumericFlag_ReturnsSuccess() => AssertHappyPath("P3", "RES", 1, 1, 2, "Note", "1", "johdoe@gmail.com");
-        [Test] public void Test7_SpecialCharNote_ReturnsSuccess() => AssertHappyPath("P4", "RES", 1, 1, 2, "Note!@#$%^&*()", "johdoe@gmail.com");
-        [Test] public void Test8_MaximumIntValues_ReturnsSuccess() => AssertHappyPath("P5", "RES", int.MaxValue / 2, int.MaxValue / 2, int.MaxValue);
-
-        private void AssertHappyPath(string p, string r, int l, int b, int t, string n = "Note", string f = "A", string e ="e")
-        {
-            var expected = new CamaResTransactionResponse { StatusCode = 1, Message = "Success" };
-            _serviceMock.Setup(s => s.UpdateRealPropertyValuation(p, r, l, b, t, n, f, e)).Returns(expected);
-
-            var result = _serviceMock.Object.UpdateRealPropertyValuation(p, r, l, b, t, n, f, e);
-
-            Assert.That(result.StatusCode, Is.EqualTo(1));
-            Assert.That(result.Message, Is.EqualTo("Success"));
-        }
-        #endregion
-
-        #region Edge Case Tests (8)
-        [Test] public void Test9_ZeroValues_ProcessedAsExempt() => AssertEdgeCase("Z1", "EXM", 0, 0, 0);
-        [Test] public void Test10_LongParid_Handled() => AssertEdgeCase(new string('A', 50), "R", 1, 1, 2);
-        [Test] public void Test11_WhitespaceInCodes_Trimmed() => AssertEdgeCase(" P1 ", " R ", 1, 1, 2);
-        [Test] public void Test12_NoteAtLimit_Accepted() => AssertEdgeCase("P1", "R", 1, 1, 2, new string('X', 1000));
-        [Test] public void Test13_MixedCaseReasCD_Handled() => AssertEdgeCase("P1", "reas_cd", 1, 1, 2);
-        [Test] public void Test14_Flag3Empty_Handled() => AssertEdgeCase("P1", "R", 1, 1, 2, "Note", "");
-        [Test] public void Test15_MismatchedTotals_LogicContinues() => AssertEdgeCase("P1", "R", 10, 10, 50);
-        [Test] public void Test16_MinimalValues_Handled() => AssertEdgeCase("1", "1", 1, 1, 1, "1", "1");
-
-        private void AssertEdgeCase(string p, string r, int l, int b, int t, string n = "N", string f = "F", string e = "E")
-        {
-            _serviceMock.Setup(s => s.UpdateRealPropertyValuation   (p, r, l, b, t, n, f, e))
-                .Returns(new CamaResTransactionResponse { StatusCode = 1, Message = "Edge Processed" });
-
-            var result = _serviceMock.Object.UpdateRealPropertyValuation(p, r, l, b, t, n, f, e);
-            Assert.That(result, Is.Not.Null);
-        }
-        #endregion
-
-        #region Exception/Error Case Tests (8)
-        [Test] public void Test17_NullParid_ThrowsFault() => AssertException<FaultException>(null, "R");
-        [Test] public void Test18_NullReasCD_ThrowsFault() => AssertException<FaultException>("P", null);
-        [Test] public void Test19_NegativeLand_ThrowsError() => AssertException<ArgumentException>("P", "R", -100);
-        [Test] public void Test20_DatabaseTimeout_ThrowsException() => AssertException<TimeoutException>("P", "R");
-        [Test] public void Test21_EndpointDown_ThrowsCommunicationException() => AssertException<CommunicationException>("P", "R");
-        [Test] public void Test22_Unauthorized_ThrowsSecurityException() => AssertException<System.Security.SecurityException>("P", "R");
-        [Test] public void Test23_GenericInternalError_ThrowsFault() => AssertException<FaultException>("P", "R");
-
-        private void AssertException<T>(string p, string r, int l = 0) where T : Exception, new()
-        {
-            _serviceMock.Setup(s => s.UpdateRealPropertyValuation(
-                p, r, l, It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>(), "emailAddress"))
-                .Throws<T>();
-
-            Assert.Throws<T>(() => _serviceMock.Object.UpdateRealPropertyValuation(p, r, l, 0, 0, "N", "F", "emailAddress"));
-        }
-
-        #endregion
+    [Test]
+    public void Update_LockedParcel_ReturnsLockOwner()
+    {
+        var info = new Information { ParcelId = "P1", TransactionId = "123", Owner = "TEST OWNER" };
+        var tax = new Mock<ITaxService>();
+        tax.Setup(x => x.UpdateRealPropertyValuation(It.IsAny<CamaResTransactionRequest>()))
+            .Throws(new ParcelLockedException(info, "test"));
+        using var service = new DocuwareWebService(tax.Object);
+        var response = service.UpdateRealPropertyValuation("P1", "RES", 1, 2, 3, "Note", "A", null);
+        Assert.That(response.StatusCode, Is.EqualTo(TransactionStatusCodes.FAILURE));
+        Assert.That(response.Message, Does.Contain("Locked by: TEST OWNER"));
     }
 }

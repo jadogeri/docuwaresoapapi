@@ -1,4 +1,4 @@
-﻿using OPAOWebService.Business.Interfaces;
+using OPAOWebService.Business.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
@@ -14,7 +14,7 @@ namespace OPAOWebService.Utils
 
         public bool IsValid()
         {
-            bool result = Regex.IsMatch(EmailAddress , emailRegex);
+            bool result = !string.IsNullOrWhiteSpace(EmailAddress) && Regex.IsMatch(EmailAddress, emailRegex);
             return result;
         }
     }

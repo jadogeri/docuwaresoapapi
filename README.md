@@ -1,4 +1,4 @@
-﻿# 🌐OPAOWebService
+# 🌐OPAOWebService
 
 ## **SOAP WCF Web Service**
 
@@ -12,563 +12,577 @@
 
 ## Description
 
-A robust, production-ready C# WCF (Windows Communication Foundation) web service providing a comprehensive OPAO API. This system demonstrates how to handle financial data using both SOAP protocols within a single service.
+C# ASP.NET ASMX SOAP service that accepts DocuWare property valuation updates and coordinates Oracle lookups and outbound iasWorld WCF transactions. The application and tests target **.NET Framework 4.8**.
+
 ## Authors
 
-- [joseph adogeri](https://www.github.com/jadogeri) 
+- [joseph adogeri](https://www.github.com/jadogeri)
 - [josephadogeriopao](https://github.com/josephadogeriopao)
 
 ## 📋 Table of Contents
 
-<ul>
-    <li><a href="#project-overview">🏗 Project Overview</a> </li>
-    <li><a href="#architecture">🏛 Architecture</a>
-		<ul>
-        	<li><a href="#six-layered-service">6-Tier Layered Service Architecture Diagram </a></li>
-        	<li><a href="#class-diagram">🧩 Class Diagram </a></li>
-	        <li><a href="#folder-structure">📁 Project Folder Structure </a></li>
-		</ul>
-    </li>
-    <li><a href="#workflow-diagrams">⚙️ Workflow & Interaction Diagrams</a></li>
-    <li><a href="#api-reference">🚀 Service Endpoints & API Reference</a>
-		<ul>
-			<li><a href="#GetAssessmentUpdateStatus">1. GetAssessmentUpdateStatus</a></li>
-		</ul> 
-	</li>
-    <li><a href="#technology-stack">💎 Technology Stack</a> </li>
-    <li><a href="#prerequisites">🛠 Prerequisites</a> 
-		<ul>
-        	<li><a href="#windows-features">Windows Features (IIS & WCF)</a></li>
-        	<li><a href="#oracle-data-provider">Oracle Data Provider (ODP.NET)</a></li>
-	        <li><a href="#visual-studio">Visual Studio 2026 Setup</a></li>
-		    <li><a href="#database-connectivity">Database Connectivity</a></li>
-		</ul>
-	</li>
-    <li><a href="#getting-started">🚀 Getting Started</a> 
-		<ol type="1">
-        	<li><a href="#service-reference">Service Reference (Connected Services)</a></li>
-        	<li><a href="#file-setup">File Setup</a></li>
-	        <li><a href="#configuration">Configuration</a></li>
-			<li><a href="#security-and-production">Security & Production</a></li>
-		</ol>
-	</li>
-    <li><a href="#testing-the-service">🧪 Testing the Service</a>
-		<ul>
-			<li><a href="#testing-explorer">Running Tests via Test Explorer
-</a></li>
-        	<li><a href="#debugging-test">Debugging a Specific Test</a></li>
-        	<li><a href="#testing-example">Example Test Structure</a></li>
-		</ul>
-	</li>
-</ul>
+- [🏗 Project Overview](#project-overview)
+- [🏛 Architecture](#architecture)
+- [6-Tier Layered Service Architecture Diagram](#six-layered-service)
+- [🧩 Class Diagram](#class-diagram)
+- [📁 Project Folder Structure](#folder-structure)
+- [⚙️ Workflow & Interaction Diagrams](#workflow-diagrams)
+- [🚀 Service Endpoints & API Reference](#api-reference)
+- [💎 Technology Stack](#technology-stack)
+- [🛠 Prerequisites](#prerequisites)
+- [🚀 Getting Started](#getting-started)
+- [🧪 Testing the Service](#testing-the-service)
 
----
 <a id="project-overview"></a>
 ## **🏗 Project Overview**
 
-This project provides a standard WCF implementation for a modern Docuware API serving as proxy and handles complex transactions. It is designed to be consumed by legacy ERP systems (via SOAP).
+`Services/DocuwareWebService.asmx` exposes `UpdateRealPropertyValuation`. The service normalizes required strings, maps them to `CamaResTransactionRequest`, calls `ITaxService` and returns `CamaResTransactionResponse`.
+
+`TaxService` validates input, checks the current Oracle tax year and parcel, fetches the existing iasWorld record, verifies the lock, and builds a `CamaResTransaction` containing `Appraisal`, `Assessment`, `Note` and optional `Owner` data. `IasWorldTransactionManager` handles XML retrieval, validation and submission through `TransactionServiceProxy`.
+
+Personal-property request and transaction models exist, but **no personal-property WebMethod is currently exposed**.
 
 <a id="architecture"></a>
 ## **🏛 Architecture**
-The system follows a Layered Service Architecture to ensure a strict separation of concerns between communication protocols, business logic, and data persistence.
 
-| Layer | Responsibility | Example Files / Components |
+| Layer | Responsibility | Current components |
 |---|---|---|
-| 🏠 Hosting | Runtime environment & Config | `Web.config` |
-| 🛡️ Security |	Handles Authentication and Authorization . Manages message encryption. | `CustomCredentials.cs`, `CustomSecurityTokenManager.cs`, `CustomTokenSerializer.cs` |
-| 📡 Service Interface | Acts as the Controller Layer. Defines the entry points, API contracts, and handles request/response mapping. | `DocuwareWebService.asmx.cs` |
-| 🧠 Business Logic | Acts as the Service Layer. Contains the *brains* of the app, validation rules, and core calculations. | `TaxService.cs` |
-| 💾 Data Access | Acts as the Repository Layer. Handles all database interactions and queries. | `TaxRepository.cs` |
-| ⚙️ Infrastructure | Handles cross-cutting concerns like logging, security, and WCF configuration. | `Web.config`, `LoggingConfig.cs`, `TransactionServiceProxy.cs` |
+| Hosting | ASP.NET ASMX hosting on IIS | `Global.asax`, `web.config`, `DocuwareWebService.asmx` |
+| Security | Outbound WCF credentials and token serialization | `CustomCredentials`, `CustomSecurityTokenManager`, `CustomTokenSerializer` |
+| Service Interface | Request normalization and response/error mapping | `IDocuwareWebService`, `DocuwareWebService`, request/response DTOs |
+| Business Logic | Validation and valuation transaction construction | `ITaxService`, `TaxService`, validators |
+| Data Access | Parameterized Oracle queries and connection configuration | `ITaxRepository`, `TaxRepository`, `DatabaseConnection`, `DatabaseQueries` |
+| Infrastructure | iasWorld lifecycle, XML validation, logging and factories | `ITransactionManager`, `IasWorldTransactionManager`, `TransactionServiceProxy`, `LoggingConfig` |
+
+The inbound endpoint is **ASMX**, not a hosted `.svc` service. WCF is used for the outbound iasWorld client. The custom token classes do not establish inbound ASMX authentication; configure IIS access restrictions separately.
 
 <a id="six-layered-service"></a>
-### 6-Tier Layered Service Architecture Diagram 
-<details>
-<summary><b>🔍 Click to view 6-Tier Layered Service Architecture Diagram </b></summary>
-<img src="./assets/images/architecture.png" alt="View Sketch 🎨" width="20%" height="400"/>
-</details>
+### 6-Tier Layered Service Architecture Diagram
+
+![Layered service architecture](assets/images/architecture.png)
+
+Editable source: [architecture.mermaid](assets/designs/architecture.mermaid).
 
 <a id="class-diagram"></a>
 ### 🧩 Class Structure
-This diagram shows the relationships between the Service interfaces, Implement
+
+Current interfaces, inheritance and dependencies are shown below. `BaseValidator` is abstract, and validators implement `IsValid()`. `TaxService` receives an `ITransactionManager`, not client factories directly.
 
 <details>
 <summary><b>🔍 Click to view Class Diagram</b></summary>
 
-<div style="overflow-x: auto; white-space: nowrap; border: 1px solid #ddd; padding: 10px;">
-
 ```mermaid
-
 classDiagram
     direction TB
-
-    %% --- LAYER 1: WEB (DARK ORANGE) ---
-    class WebService { <<System.Web.Services>> }
-    class DocuwareWebService {
-        << (🌐) ASMX Service >>
-        -ITaxService taxService
-        +DocuwareWebService(ITaxService taxService)
-        +GetAssessmentUpdateStatus(...) AssessmentStatusResponse
-    }
+    class WebService
     class IDocuwareWebService {
         <<interface>>
-        +GetAssessmentUpdateStatus(...) AssessmentStatusResponse
+        +UpdateRealPropertyValuation(ParcelId, ReasonCode, RevisedLand, RevisedBldg, RevisedTot, Notes, ManualCode, EmailAddress) CamaResTransactionResponse
     }
-
-    %% --- LAYER 2: BUSINESS (DARK BLUE) ---
-    class ITaxService { << (⚙️) interface >> }
-    class TaxService {
-        << (⚙️) Service >>
-        -ITaxRepository taxRepository
-        -ITransactionClientFactory transactionClientFactory
-        -ITransactionGetRequestFactory transactionGetRequestFactory
-        +UpdatePropertyValuation(AssessmentStatusRequest request) int
+    class DocuwareWebService
+    class ITaxService {
+        <<interface>>
+        +UpdateRealPropertyValuation(CamaResTransactionRequest request) int
     }
-    class BaseValidator { <<interface>> +Validate() bool }
-    class IValidator { <<interface>> +Validate() bool }
-    class MetaValidator { +Validate() bool }
-    class TaxYearValidator {+Validate() bool } 
-    class XmlValidator { +Validate() bool }
-    class AppraisedValidator { +Validate() bool }
-
-    %% --- LAYER 3: DATA & PROXY (DARK GREEN) ---
-    class ITaxRepository { <<interface>> }
-    class TaxRepository { << (📦) Repo >> }
-    class ITransactionServiceProxy { <<interface>> }
-    class TransactionServiceProxy {
-        << (🛰️, #01579b) Proxy >>
-        -ITransactionClientFactory _clientFactory
-        +GetTransactionXml(TransactionGetRequest req) string
+    class TaxService
+    class ITaxRepository {
+        <<interface>>
+        +GetCurrentTaxYear() int
+        +IsValidParcelId(string parcelId, int taxYear) bool
     }
-    class IDatabaseConnection { <<interface>> }
-    class DatabaseConnection { << (🗄️) Util >> }
+    class TaxRepository
+    class IDatabaseConnection {
+        <<interface>>
+        +GetConnectionString() string
+        +CreateConnection() OracleConnection
+    }
+    class DatabaseConnection
+    class ITransactionManager {
+        <<interface>>
+        +Fetch(string parcelId, int taxYear, string transactionName) ValueTuple
+        +VerifyUnlocked(Information information) void
+        +Validate(Transaction transaction) string
+        +Submit(Transaction transaction, string transactionXml) void
+    }
+    class IasWorldTransactionManager
+    class ITransactionServiceProxy {
+        <<interface>>
+    }
+    class TransactionServiceProxy
+    class ITransactionClientFactory {
+        <<interface>>
+    }
+    class TransactionClientFactory
+    class ITransactionGetRequestFactory {
+        <<interface>>
+    }
+    class TransactionGetRequestFactory
+    class TransactionClient
+    class IValidator {
+        <<interface>>
+        +IsValid() bool
+    }
+    class IValidationError {
+        <<interface>>
+        +string ErrorMessage
+    }
+    class BaseValidator {
+        <<abstract>>
+        +IsValid()* bool
+    }
+    class AppraisedValidator
+    class MetaValidator
+    class TaxYearValidator
+    class XmlValidator
+    class EmailValidator
+    class BaseTransactionRequest {
+        <<abstract>>
+        +string ParcelId
+    }
+    class CamaResTransactionRequest
+    class PersonalPropertyStatusRequest
+    class BaseTransactionResponse {
+        <<abstract>>
+        +int StatusCode
+        +string Message
+    }
+    class CamaResTransactionResponse
+    class IXElement {
+        <<interface>>
+        +ToXElement() XElement
+    }
+    class Transaction {
+        <<abstract>>
+        +string ParcelId
+        +int TaxYear
+        +ToXmlString() string
+        +ToXElement() XElement
+    }
+    class CamaResTransaction
+    class PersonalPropertyTransaction
+    class TransactionFormat
+    class Information
+    class Property
+    class Appraisal
+    class Assessment
+    class Note
+    class Owner
+    class Asset
 
-    %% --- LAYER 4: FACTORIES (DARK TEAL) ---
-    class ITransactionClientFactory { <<interface>> }
-    class TransactionClientFactory { }
-    class ITransactionGetRequestFactory { <<interface>> }
-    class TransactionGetRequestFactory { }
-
-    %% --- LAYER 5: MODELS & ENTITIES (WHITE - NO TABLE LINKS) ---
-    class IXElement { <<interface>> }
-    class Appraisal { <<Local Entity>> }
-    class Assessment { <<Local Entity>> }
-    class Note { <<Local Entity>> }
-    class Information { <<Local XML Node>> }
-    class Property { <<Local XML Node>> }
-    class AssessmentStatusRequest { <<DataContract>> }
-    class AssessmentStatusResponse { <<DataContract>> }
-
-    %% --- RELATIONSHIPS ---
+    WebService <|-- DocuwareWebService
     IDocuwareWebService <|.. DocuwareWebService
     ITaxService <|.. TaxService
     ITaxRepository <|.. TaxRepository
     IDatabaseConnection <|.. DatabaseConnection
+    ITransactionManager <|.. IasWorldTransactionManager
     ITransactionServiceProxy <|.. TransactionServiceProxy
     ITransactionClientFactory <|.. TransactionClientFactory
     ITransactionGetRequestFactory <|.. TransactionGetRequestFactory
-    BaseValidator <|.. IValidator
-    IValidator <|.. MetaValidator
-    IValidator <|.. TaxYearValidator
-    IValidator <|.. AppraisedValidator
-    IValidator <|.. XmlValidator
-    IXElement <|.. Assessment
+    DocuwareWebService --> ITaxService : injects
+    DocuwareWebService ..> CamaResTransactionRequest : creates
+    DocuwareWebService ..> CamaResTransactionResponse : returns
+    TaxService --> ITaxRepository : injects
+    TaxService --> ITransactionManager : injects
+    TaxService ..> Information : parses
+    TaxService ..> Property : parses
+    TaxService ..> CamaResTransaction : creates
+    TaxService ..> AppraisedValidator
+    TaxService ..> MetaValidator
+    TaxService ..> TaxYearValidator
+    TaxService ..> EmailValidator
+    TaxRepository ..> DatabaseConnection : creates
+    IasWorldTransactionManager --> ITransactionClientFactory : injects
+    IasWorldTransactionManager --> ITransactionGetRequestFactory : injects
+    IasWorldTransactionManager ..> TransactionServiceProxy : creates
+    IasWorldTransactionManager ..> XmlValidator
+    IasWorldTransactionManager ..> TransactionFormat
+    TransactionServiceProxy --> ITransactionClientFactory : injects
+    TransactionClientFactory ..> TransactionClient : configures
+    IValidator <|.. BaseValidator
+    IValidator <|.. EmailValidator
+    BaseValidator <|-- AppraisedValidator
+    BaseValidator <|-- MetaValidator
+    BaseValidator <|-- TaxYearValidator
+    BaseValidator <|-- XmlValidator
+    IValidationError <|.. AppraisedValidator
+    IValidationError <|.. MetaValidator
+    IValidationError <|.. TaxYearValidator
+    IValidationError <|.. XmlValidator
+    BaseTransactionRequest <|-- CamaResTransactionRequest
+    BaseTransactionRequest <|-- PersonalPropertyStatusRequest
+    BaseTransactionResponse <|-- CamaResTransactionResponse
+    IXElement <|.. Transaction
     IXElement <|.. Appraisal
+    IXElement <|.. Assessment
     IXElement <|.. Note
-    WebService <|-- DocuwareWebService
+    IXElement <|.. Owner
+    IXElement <|.. Asset
+    Transaction <|-- CamaResTransaction
+    Transaction <|-- PersonalPropertyTransaction
+    TransactionFormat --> Transaction : wraps
+    CamaResTransaction --> Appraisal
+    CamaResTransaction --> Assessment
+    CamaResTransaction --> Note
+    CamaResTransaction --> Owner
+    PersonalPropertyTransaction --> Asset
 
-    DocuwareWebService o-- ITaxService : «injects»
-    TaxService o-- ITaxRepository : «injects»
-    TaxService o-- ITransactionClientFactory : «injects»
-    TaxService o-- ITransactionGetRequestFactory : «injects»
-    DocuwareWebService ..> AssessmentStatusRequest : «instantiates»
-    DocuwareWebService ..> AssessmentStatusResponse : returns
-    TaxService ..> TransactionServiceProxy : «instantiates»
-    TaxService ..> Information : «local»
-    TaxService ..> Property : «local»
-    TaxService ..> TaxYearValidator : «uses»
-    TaxService ..> MetaValidator : «uses»
-    TaxService ..> XmlValidator : «uses»
-    TaxService ..> AppraisedValidator : «uses»
-    TaxService ..> Appraisal : «instantiates»
-    TaxService ..> Assessment : «instantiates»
-    TaxService ..> Note : «instantiates»
-    TaxService ..> AssessmentStatusRequest : «processes»
-    TaxRepository ..> DatabaseConnection : «uses»
-
-    %% --- UPDATED DARKER STYLES ---
-    %% Web (Deep Orange)
-    style WebService fill:#ffb74d,stroke:#e65100,color:#000
     style DocuwareWebService fill:#ffb74d,stroke:#e65100,color:#000
-    style IDocuwareWebService fill:#ffb74d,stroke:#e65100,color:#000
-
-    %% Business/Proxy (Deep Blue)
-    style ITaxService fill:#81d4fa,stroke:#01579b,color:#000
     style TaxService fill:#81d4fa,stroke:#01579b,color:#000
-    style BaseValidator fill:#81d4fa,stroke:#01579b,color:#000
-    style IValidator fill:#81d4fa,stroke:#01579b,color:#000
-    style MetaValidator fill:#81d4fa,stroke:#01579b,color:#000
-    style TaxYearValidator fill:#81d4fa,stroke:#01579b,color:#000
-    style XmlValidator fill:#81d4fa,stroke:#01579b,color:#000
-    style AppraisedValidator fill:#81d4fa,stroke:#01579b,color:#000
-    style ITransactionServiceProxy fill:#81d4fa,stroke:#01579b,color:#000
+    style IasWorldTransactionManager fill:#81d4fa,stroke:#01579b,color:#000
     style TransactionServiceProxy fill:#81d4fa,stroke:#01579b,color:#000
-
-    %% Data/Repo (Deep Green)
-    style ITaxRepository fill:#a5d6a7,stroke:#2e7d32,color:#000
     style TaxRepository fill:#a5d6a7,stroke:#2e7d32,color:#000
-    style IDatabaseConnection fill:#a5d6a7,stroke:#2e7d32,color:#000
     style DatabaseConnection fill:#a5d6a7,stroke:#2e7d32,color:#000
-
-    %% Factories (Deep Teal)
-    style ITransactionClientFactory fill:#80cbc4,stroke:#004d40,color:#000
     style TransactionClientFactory fill:#80cbc4,stroke:#004d40,color:#000
-    style ITransactionGetRequestFactory fill:#80cbc4,stroke:#004d40,color:#000
     style TransactionGetRequestFactory fill:#80cbc4,stroke:#004d40,color:#000
-
-    %% Models/Entities (Pure White)
-    style IXElement fill:#ffffff,stroke:#757575,color:#000
-    style Appraisal fill:#ffffff,stroke:#757575,color:#000
-    style Assessment fill:#ffffff,stroke:#757575,color:#000
-    style Note fill:#ffffff,stroke:#757575,color:#000
-    style Information fill:#ffffff,stroke:#757575,color:#000
-    style Property fill:#ffffff,stroke:#757575,color:#000
-    style AssessmentStatusRequest fill:#ffffff,stroke:#757575,color:#000
-    style AssessmentStatusResponse fill:#ffffff,stroke:#757575,color:#000
-
-
 ```
-</div>
 
 </details>
+
+Editable source: [class_diagram.mermaid](assets/designs/class_diagram.mermaid). [PNG export](assets/designs/class_diagram.png).
+`Fetch` returns `(XElement InfoNode, XElement PropertyNode)`; the diagram abbreviates that return type as `ValueTuple`.
+`WebService` is the framework base class; `TransactionClient` is generated under `Connected Services`.
 
 <a id="folder-structure"></a>
-
 ### 📁 Project Folder Structure :
 
-<details>
-<summary><b>🔍 Click to view Project Folder Structure</b></summary>
+Tracked directories and selected key files are shown below. Generated `bin/`, `obj/`, restored `packages/`, runtime logs and local secrets are omitted.
+`App_Data/` and `logs/` are project-declared/runtime folders, not tracked source directories.
 
-
+```text
+.
+├── .github/
+│   ├── ISSUE_TEMPLATE/
+│   ├── workflows/dotnet-ci.yml
+│   └── pull_request_template.md
+├── OPAOWebService/
+│   ├── App_Config/                    # Local config templates
+│   ├── Business/
+│   │   ├── Interfaces/ITaxService.cs
+│   │   ├── Validators/
+│   │   │   └── Interfaces/            # BaseValidator, IValidator, IValidationError
+│   │   └── TaxService.cs
+│   ├── Connected Services/
+│   │   └── IasworldTransactionService/Reference.cs
+│   ├── DTO/
+│   │   ├── Requests/                  # Base, CamaRes and PersonalProperty requests
+│   │   └── Responses/                 # Base and CamaRes responses
+│   ├── Data/
+│   │   ├── Constants/
+│   │   ├── Providers/Interfaces/
+│   │   └── Repositories/Interfaces/
+│   ├── Factories/
+│   │   └── Interfaces/
+│   ├── Infrastructure/
+│   │   ├── Helpers/
+│   │   ├── Logger/Interfaces/
+│   │   ├── Proxy/Interfaces/
+│   │   └── Security/
+│   ├── Models/
+│   │   ├── DataContracts/             # Transactions, Information, Property
+│   │   ├── Entities/Interfaces/       # IXElement and XML entities
+│   │   └── Exceptions/
+│   ├── Properties/
+│   ├── Services/
+│   │   ├── Interfaces/IDocuwareWebService.cs
+│   │   ├── DocuwareWebService.asmx
+│   │   └── DocuwareWebService.asmx.cs
+│   ├── Utils/
+│   ├── Global.asax
+│   ├── Global.asax.cs
+│   ├── OPAOWebService.csproj
+│   ├── packages.config
+│   └── web.config
+├── OPAOWebService.Test/
+│   ├── E2E/SoapEndpointTests.cs
+│   ├── Integration/ValuationPipelineTests.cs
+│   ├── Unit/                          # Mirrors tested application areas
+│   ├── __Mocks__/
+│   ├── GlobalUsings.cs
+│   ├── OPAOWebService.Test.csproj
+│   └── README.md
+├── assets/
+│   ├── designs/                       # Mermaid sources and class diagram PNG
+│   └── images/architecture.png
+├── OPAOWebService.sln
+├── README.md
+├── CONTRIBUTING.md
+├── SECURITY.md
+└── web.config                         # Repository-level configuration
 ```
----
-title:  Project Folder Structure
----
-OPAOWebService/
-├── 📂 App_Config/              # ⚙️ Application Secrets & XML resources
-├── 📂 App_Data/                # 💾 Local storage & XML resources
-├── 📂 assets/
-│   └── 📂 images/              # 🎨 project.png (Architecture Diagram)
-├── 📂 Business/                # 🧠 Business Logic Layer (BLL)
-│   └── 📂 Validators/          # ✅ Rule-based validation logic
-├── 📂 Connected Services/      # 🔗 External SOAP/WSDL integrations
-├── 📂 Data/                    # 💾 Data Access Layer (DAL)
-│   ├── 📂 Constants/           # 🔑 Connection strings & static keys
-│   ├── 📂 Providers/           # 🗄️ Oracle ODP.NET (v4.122.23.1)
-│   └── 📂 Repositories/        # 🛠️ Repository Pattern implementation
-├── 📂 Factories/               # 🏗️ Object instantiation & DI logic
-├── 📂 Infrastructure/          # ⚙️ Cross-cutting concerns
-│   ├── 📂 Helpers/             # 🛠️ Utility extensions
-│   ├── 📂 Logger/              # 📝 System logging & diagnostics
-│   ├── 📂 Proxy/               # 📡 WCF Client proxies
-│   └── 📂 Security/            # 🛡️ WS-Security 1.0 (UsernameToken)
-├── 📂 Models/                  # 📦 Data Structures
-│   ├── 📂 DataContracts/       # 📡 DTOs for Service Interface
-│   ├── 📂 Entities/            # 💾 Database domain models
-│   └── 📂 Exceptions/          # ⚠️ Custom FaultContracts
-├── 📂 Services/                # 🏠 Hosting Layer (WCF .svc files)
-└── 📂 Utils/                   # 🔧 Common helper methods
 
- ```
-</details>
+Validator interfaces currently use the namespace `OPAOWebService.Business.Interfaces`, despite living in `Business/Validators/Interfaces`.
+Likewise, `IasWorldTransactionManager` and `TransactionServiceProxy` use `OPAOWebService.Infrastructure.TransactionServiceProxy`, despite living in `Infrastructure/Proxy`.
+The existing file `IValidatorError.cs` declares **`IValidationError`**; the diagram uses the declared type name.
+`DTO/Requests/PersonalPropertyTransactionRequest.cs` currently declares **`PersonalPropertyStatusRequest`**; the diagram likewise uses the actual type, not the filename.
 
 <a id="workflow-diagrams"></a>
 ## ⚙️ Workflow & Interaction Diagrams
 
-<details>
-<summary><b>🔍 Click to view Process Flow & API Sequence Diagrams</b></summary>
-
-### 🔄 Process Flow : ` GetAssessmentUpdateStatus`
-The flowchart below outlines the internal logic and validation steps for property valuation updates.
+### 🔄 Process Flow : `UpdateRealPropertyValuation`
 
 ```mermaid
 ---
-title:  GetAssessmentUpdateStatus Logic
+title: UpdateRealPropertyValuation Logic
 ---
 flowchart TD
-    Start([Start]) --> GetYear[Get Current Tax Year]
-    GetYear --> ValidateInput[Run Input Validators]
-    ValidateInput --> CheckParcelId{Is ParcelId Valid?}
-    
-    CheckParcelId -- No --> ThrowNotFound[Throw EntityNotFoundException]
-    CheckParcelId -- Yes --> GetProxy[Initialize TransactionProxy]
-    
-    GetProxy --> GetXml[Request XML from Iasworld]
-    GetXml --> XmlCheck{Is XML Valid?}
-    
-    XmlCheck -- No --> ThrowXmlErr[Throw XmlException]
-    XmlCheck -- Yes --> ParseNodes[Parse INFO & PROPERTY Nodes]
-    
-    ParseNodes --> LockCheck{Is Record Locked?}
-    LockCheck -- Yes --> ThrowLock[Throw ParcelLockedException]
-    LockCheck -- No --> BuildObjs[Build Appraisal, Assessment, Note DTOs]
-    
-    BuildObjs --> ConvertXml[Convert DTOs to Transaction XML]
-    ConvertXml --> ValidateIas[Validate via Proxy]
-    
-    ValidateIas --> ErrorCheck{IAS Errors?}
-    ErrorCheck -- Yes --> ThrowFail[Throw TransactionFailedException]
-    ErrorCheck -- No --> Finalize[Check Submit Mode & Post]
-    
-    Finalize --> End([End])
-
+    Start([SOAP request]) --> Normalize[Trim and uppercase required strings]
+    Normalize --> Year[Get current Oracle tax year]
+    Year --> Input[Validate tax year, metadata and appraisal amounts]
+    Input --> Parcel{Parcel exists?}
+    Parcel -- No --> Failure[Map exception to failure response]
+    Parcel -- Yes --> Fetch[ITransactionManager.Fetch]
+    Fetch --> Xml[Validate XML and parse INFO and PROPERTY]
+    Xml --> Lock{Parcel locked?}
+    Lock -- Yes --> Failure
+    Lock -- No --> Build[Build appraisal, assessment, note and optional owner]
+    Build --> Format[Format CamaResTransaction XML]
+    Format --> Validate[Validate with iasWorld]
+    Validate --> Submit[Submit using configured SUBMIT_MODE]
+    Submit --> Success([StatusCode 1 / Success])
+    Normalize -. exception .-> Failure
+    Year -. exception .-> Failure
+    Input -. exception .-> Failure
+    Fetch -. exception .-> Failure
+    Xml -. exception .-> Failure
+    Validate -. exception .-> Failure
+    Submit -. exception .-> Failure
+    Failure --> End([StatusCode 0 / Message])
 ```
 
 ### 📡 API Sequence
-This diagram shows the message exchange between service layers during a successful transaction.
-
 
 ```mermaid
 ---
-title:  GetAssessmentUpdateStatus Sequence
+title: UpdateRealPropertyValuation Sequence
 ---
 sequenceDiagram
-    participant Client
+    participant Client as DocuWare
+    participant WS as DocuwareWebService
     participant TS as TaxService
     participant TR as TaxRepository
-    participant TSP as TransactionServiceProxy
-    
-    Client->>TS: UpdatePropertyValuation(params)
+    participant TM as IasWorldTransactionManager
+    participant Proxy as TransactionServiceProxy
+    participant IAS as iasWorld
+    Client->>WS: UpdateRealPropertyValuation(...)
+    WS->>TS: UpdateRealPropertyValuation(CamaResTransactionRequest)
     TS->>TR: GetCurrentTaxYear()
     TR-->>TS: taxYear
-    
-    Note over TS: Instantiate Validators
-    TS->>TR: IsValidParcelId(ParcelId, taxYear)
-    TR-->>TS: isValid
-    
-    alt isNotValid
-        TS-->>Client: throw EntityNotFoundException
-    end
-    
-    TS->>TSP: GetTransactionXml(request)
-    TSP-->>TS: returnXml
-    
-    alt returnXml is Empty/Invalid
-        TS-->>Client: throw Exception
-    end
-    
-    Note over TS: Parse XML & Business Rules
-    
-    TS->>TSP: ValidateTransactionXml(transactionString)
-    TSP-->>TS: transactionSubmitResponse
-    
-    alt Has Errors
-        TS-->>Client: throw TransactionFailedException
-    end
-    
-    TS-->>Client: return result
-
+    Note over TS: Validate tax year, metadata and amounts
+    TS->>TR: IsValidParcelId(parcelId, taxYear)
+    TR-->>TS: true
+    TS->>TM: Fetch(parcelId, taxYear, CAMA_RES)
+    TM->>Proxy: GetTransactionXml(request)
+    Proxy->>IAS: GetTransactionXml(request)
+    IAS-->>TM: XML via proxy
+    TM-->>TS: INFO and PROPERTY nodes
+    TS->>TM: VerifyUnlocked(information)
+    Note over TS: Build CamaResTransaction and XML entities
+    TS->>TM: Validate(transaction)
+    TM->>Proxy: ValidateTransactionXml(xml)
+    Proxy->>IAS: ValidateTransactionXml(xml)
+    IAS-->>TM: response via proxy
+    TM-->>TS: transactionXml
+    TS->>TM: Submit(transaction, transactionXml)
+    TM->>Proxy: SubmitTransactionXml(xml, submitMode)
+    Proxy->>IAS: SubmitTransactionXml(xml, submitMode)
+    IAS-->>TM: response via proxy
+    TS-->>WS: TransactionStatusCodes.SUCCESS
+    WS-->>Client: CamaResTransactionResponse
+    Note over WS,TS: Exceptions stop processing and map to StatusCode 0
 ```
-
-</details>
 
 <a id="api-reference"></a>
-
 ## **🚀 Service Endpoints & API Reference**
-<details>
-<summary><b>🔍 Click to view Service Endpoints & API Reference</b></summary>
 
-<a id="GetAssessmentUpdateStatus"></a>
+<a id="UpdateRealPropertyValuation"></a>
+### 1 UpdateRealPropertyValuation
 
-### 1  GetAssessmentUpdateStatus 
-Updates the valuation details for a specific property parcel. This operation includes a multi-step validation against the Iasworld proxy as detailed in the Workflow & Interaction Diagrams.
+- **Endpoint:** `/Services/DocuwareWebService.asmx`
+- **WSDL:** `/Services/DocuwareWebService.asmx?WSDL`
+- **Service name:** `OPAODocuwareIntegrationService`
+- **Namespace:** `https://orleansassessors.com`
+- **SOAP action:** `https://orleansassessors.com/UpdateRealPropertyValuation`
+- **Response:** `CamaResTransactionResponse`
 
-*   **Method Type:** `SOAP` / `POST`
-*   **Parameters:**
-    *   `ParcelId` (string): The unique parcel identifier.
-    *   `ReasonCode` (string): The reason for the update.
-    *   `RevisedLand` (int): The revised land amount.
-    *   `ReavisedBldg` (int): The revised building amount.
-    *   `RevistedTot` (int): The revised total amount.
-    *   `Note` (string): The description/notes about the transaction.
-    *   `ManualCode` (string): The flag of the update.
-*   **Returns:** `AssessmentStatusResponse` (Object)
+Paths are relative to the deployed application root. Check the deployment's WSDL for its enabled SOAP bindings.
 
-Example Usage (C# Client):
+| Parameter | Type | Behavior |
+|---|---|---|
+| `ParcelId` | string | Required; trimmed and uppercased |
+| `ReasonCode` | string | Required; trimmed and uppercased |
+| `RevisedLand` | int | Non-negative land value |
+| `RevisedBldg` | int | Non-negative building value |
+| `RevisedTot` | int | Must equal land plus building |
+| `Notes` | string | Required; uppercased and serialized in 80-character chunks |
+| `ManualCode` | string | Required; mapped to assessment `FLAG3` |
+| `EmailAddress` | nullable string | Optional; invalid or blank email omits owner XML |
 
-```c#
+Example with a generated client proxy named `DocuwareWebService` (run only against approved test data):
+
+```csharp
 var client = new DocuwareWebService();
-
-string ParcelIdId = "ParcelId";
-string ReasonCode = "ReasonCode";
-int RevisedLand = 100000;
-int RevisedBldg = 200000 ;
-int RevisedTot =300000;
-string Note= "this is a updated of the parcel";
-string ManualCode = "EXCAMPLE";
-
-AssessmentStatusResponse response = client.GetAssessmentUpdateStatus(ParcelId, ReasonCode, RevisedLand, RevisedBldg, RevisedTot, Note, ManualCode);
-    
-if (response.StatusCode == 1)
-{
-    Console.WriteLine($"Update successful.");
-}
-else{
-    Console.WriteLine($"Update failed.");
-}
+CamaResTransactionResponse response = client.UpdateRealPropertyValuation(
+    "TEST-PARCEL", "RES", 100000, 200000, 300000,
+    "Valuation update", "A", "owner@example.com");
+Console.WriteLine($"{response.StatusCode}: {response.Message}");
 ```
 
-Response Object Structure (AssessmentStatusResponse):
-
-| Property | Type | Description |
+| Response property | Type | Meaning |
 |---|---|---|
-| StatusCode | int | `1` if the transaction was accepted by the proxy, `0` Failed . |
-| Message | string | The description of the transaction. |
+| `StatusCode` | int | `1` for successful processing/submission; `0` for failure |
+| `Message` | string | `Success` or the mapped exception message |
 
-Sample XML Response:
+Success means submission completed in the configured mode; it does **not** necessarily mean a committed update (`Save` and `Validate` differ from `Commit`).
+ASMX wraps the result in the SOAP body:
 
 ```xml
-<AssessmentStatusResponse>
-   <StatusCode>1</StatusCode>
-   <Message>Success</Message>
-</AssessmentStatusResponse>
+<UpdateRealPropertyValuationResponse xmlns="https://orleansassessors.com">
+  <UpdateRealPropertyValuationResult>
+    <StatusCode>1</StatusCode>
+    <Message>Success</Message>
+  </UpdateRealPropertyValuationResult>
+</UpdateRealPropertyValuationResponse>
 ```
-
-</details>
 
 <a id="technology-stack"></a>
 ## **💎 Technology Stack**
+
 | Category | Component |
 |---|---|
-| 💻 Programming Languages | `C#`, `SQL` |
-| 🛠️ IDE |	`Visual Studio 2026` |
-| 🏠 Hosting |	`Internet Informationrmation Services (IIS)` |
-| ⚙️ Framework | `WCF (Windows Communication Foundation) - .NET Framework 4.8` |
-| 📡 Protocol |	`SOAP 1.2 (via wsHttpBinding)` |
-| 🗄️ Database |	`Oracle Database (via ODP.NET Managed Driver) 122.23.1:` |
-| 🛡️ Security |	`WS-Security 1.0 WCF Message Security` |
-| 📝 Logging |	`SeriLog` |
-| 📊 Documentation | `Mermaid`, `Class Designer` |
-| 🧪 Testing | `NUnit Framework` |
+| Language | C# |
+| Hosting | IIS / ASP.NET ASMX |
+| Framework | .NET Framework 4.8 for application and tests |
+| Outbound integration | WCF `TransactionClient`, generated `Reference.cs` |
+| Database | Oracle via `Oracle.ManagedDataAccess` |
+| Security | Custom outbound WCF credentials/token serializer; deployment-managed inbound access |
+| Logging | Serilog |
+| Documentation | Markdown and Mermaid |
+| Testing | NUnit 4, NUnit3TestAdapter, Moq, Microsoft.NET.Test.Sdk |
+
+Dependency versions are maintained in `OPAOWebService/packages.config` and `OPAOWebService.Test/OPAOWebService.Test.csproj`, not duplicated here.
 
 <a id="prerequisites"></a>
 ## **🛠 Prerequisites**
 
-Before running or deploying the service, ensure your local development environment meets the following requirements:
 <a id="windows-features"></a>
 ### Windows Features (IIS & WCF)
-You must enable the **WCF** Activation components in Windows to host the service locally.
-- Enable **IIS**: Navigate to Turn Windows features on or off > Internet Informationrmation Services.
-- **WCF** Services: Under .**NET** Framework 4.8 Advanced Services, ensure the following are checked:
-o	✅ **HTTP** Activation (Required for .svc endpoints).
-o	✅ **TCP** Activation (Required if using net.tcp bindings).
+
+Use Windows with IIS/ASP.NET 4.x support to host the ASMX service. WCF client support is required for outbound iasWorld calls; `.svc` activation is not the inbound hosting mechanism in this repository.
+
 <a id="oracle-data-provider"></a>
 ### Oracle Data Provider (ODP.NET)
-The project utilizes the Oracle Managed Driver (v4.**122**.23.1). This driver is fully managed and does not require a heavy Oracle Client installation.
-- 📦 Installation: Install the Oracle.ManagedDataAccess package via the NuGet Package Manager.
+
+Restore the managed Oracle provider through NuGet. Live operation requires network access and approved credentials for the configured Oracle environment; offline tests do not.
+
 <a id="visual-studio"></a>
 ### Visual Studio 2026 Setup
-Ensure the following workloads and components are installed via the Visual Studio Installer:
-- Workload: **ASP**.**NET** and web development.
-- Component: Windows Communication Foundation (Found under the *Individual components* tab).
-- Tooling: Oracle Developer Tools for Visual Studio (Optional, for **EDMX** or Database project support).
+
+Use Visual Studio with **ASP.NET and web development**, MSBuild/web application build targets, NuGet and the **.NET Framework 4.8 Developer Pack**.
+Install the **.NET 10 SDK** for the SDK-style test project. Its target runtime remains `net48`.
+Visual Studio 2022 with the required tooling also supports the application.
+
 <a id="database-connectivity"></a>
 ### Database Connectivity
-- Connection: Ensure your local tnsnames.ora or Easy Connect string is correctly configured within the web.config connection string.
-- Version: The application requires access to an Oracle instance (v12c or higher).
+
+`DatabaseConnection` reads the `OracleIAS` connection-string template and the `DB_HOSTNAME`, `DB_PORT`, `DB_SID`, `DB_USERNAME` and `DB_PASSWORD` application settings.
+Confirm development connectivity before attempting live valuation updates.
 
 <a id="getting-started"></a>
 ## **🚀 Getting Started**
 
-Follow these steps to configure your local environment and connect to the database and services.
 <a id="service-reference"></a>
 ### 1. Service Reference (Connected Services)
-This project consumes Iasworld Service. If the reference is missing or needs updating:
-1. In Visual Studio, right-click `Connected Services` > `Add Service Reference`.
-2. Enter the Address: `YOUR CONNECTED SERVICE ADDRESS`  (e.g., `http://server/service.svc`)
-3. Set the Namespace/Variable name to: `IasworldTransactionService`
+
+The tracked `Connected Services/IasworldTransactionService/Reference.cs` defines the outbound contract.
+If it must be regenerated, use the approved iasWorld development WSDL and retain the `IasworldTransactionService` namespace.
+Do not commit private endpoint metadata or credentials.
+
 <a id="file-setup"></a>
 ### 2. File Setup
-The project uses template files for sensitive configurations. You must create local versions:
-1. Rename `appSettings.config.template` to `appSettings.config`.
-2. Rename `wcfEndpoints.config.template` to `wcfEndpoints.config`.
-<a id="configuration"></a>
-### 3. Configuration Details
-Update the new files with your credentials. Refer to the table below for key descriptions:
 
-| File | Key / Attribute | Description |
-| :--- | :--- | :--- |
-| `appSettings.config` | `DB_...` | Host, Port, SID, and Credentials for the Oracle/SQL Instance. |
-| `appSettings.config` | `SUBMIT_MODE` | Options: `Save` (default), `Commit`, `Validate`, or `ForceCommit`. |
-| `appSettings.config` | `JUR` | Your specific Jurisdiction code. |
-| `wcfEndpoints.config`| `address` | The full SOAP URL (e.g., `http://server/service.svc`). |
-<a id="security-and-production"></a>
-### 4. Security & Production
-If deploying to a live IIS server, encrypt these sections to protect plain-text passwords:
-```bash
-# Encrypt the appSettings section in your physical folder
-aspnet_regiis -pef "appSettings" "C:\path\to\your\app"
+Copy (do not rename or remove) the templates:
+
+```powershell
+Copy-Item OPAOWebService\App_Config\appSettings.config.template OPAOWebService\App_Config\appSettings.config
+Copy-Item OPAOWebService\App_Config\wcfEndpoints.config.template OPAOWebService\App_Config\wcfEndpoints.config
 ```
 
-[!IMPORTANT]
-Check your .gitignore! Ensure the files below are ignored so you don't accidentally commit passwords to the repo.
-- appSettings.config 
-- wcfEndpoints.config
+Populate only the local copies for your approved development environment.
 
-appSettings.config
-wcfEndpoints.configl
+<a id="configuration"></a>
+### 3. Configuration Details
+
+| Location | Setting | Purpose |
+|---|---|---|
+| `App_Config/appSettings.config` | `DB_HOSTNAME`, `DB_PORT`, `DB_SID`, `DB_USERNAME`, `DB_PASSWORD` | Oracle connection values |
+| `App_Config/appSettings.config` | `USERNAME`, `PASSWORD` | Outbound iasWorld credentials |
+| `App_Config/appSettings.config` | `SUBMIT_MODE` | `Save` (fallback), `Commit`, `Validate`, `ForceCommit` |
+| `App_Config/wcfEndpoints.config` | endpoint `address` | Approved outbound iasWorld SOAP URL |
+| `web.config` | `OracleIAS`, WCF binding and external config references | Application hosting/client configuration |
+
+The request factory and transaction XML currently use jurisdiction **9** in code. There is no configurable `JUR` setting consumed by these classes.
+
+<a id="security-and-production"></a>
+### 4. Security & Production
+
+Keep populated external configuration out of source control. Restrict IIS access, use HTTPS where supported and secure deployment configuration.
+See [SECURITY.md](SECURITY.md) for reporting and configuration guidance.
+The test suite does not establish production readiness, inbound authentication or live external-service correctness.
 
 <a id="testing-the-service"></a>
 ## **🧪 Testing the Service**
 
-The project utilizes NUnit 3 as the primary testing framework. Tests are fully integrated into the Visual Studio **2026** ecosystem. ## Prerequisites for Testing Ensure the following packages are installed via NuGet in your Test Project:
+The suite has three scopes: isolated unit tests, offline multi-component integration tests and opt-in deployed SOAP E2E smoke tests.
+The [test guide](OPAOWebService.Test/README.md) documents prerequisites, limitations and the detailed folder layout.
 
-- NUnit: The core testing framework.
-- NUnit3TestAdapter: Allows Visual Studio Test Explorer to *see* and run the tests.
-- Microsoft.**NET**.Test.Sdk: Required for the test engine to interface with the project.
+From a Visual Studio Developer PowerShell at the repository root:
+
+```powershell
+nuget restore OPAOWebService.sln
+msbuild OPAOWebService.sln /p:Configuration=Release /p:Platform="Any CPU" /restore
+dotnet test OPAOWebService.Test\OPAOWebService.Test.csproj -c Release --no-build --filter "FullyQualifiedName~.Unit."
+dotnet test OPAOWebService.Test\OPAOWebService.Test.csproj -c Release --no-build --filter "TestCategory=Integration"
+```
+
+For an existing **non-production** IIS deployment:
+
+```powershell
+$env:DOCUWARE_E2E_URL = "https://test-host/Services/DocuwareWebService.asmx"
+dotnet test OPAOWebService.Test\OPAOWebService.Test.csproj -c Release --no-build --filter "TestCategory=E2E"
+```
+
+E2E tests are `[Explicit]`: ordinary runs skip them. They verify WSDL plus SOAP 1.1/1.2 failure responses using an empty parcel ID, without submitting tax changes.
+They do not verify successful live updates. The existing CI command runs the offline unit and integration tests together and skips explicit E2E tests. Use the commands above to select a scope or opt into E2E locally.
 
 <a id="testing-explorer"></a>
 ### Running Tests via Test Explorer
 
-    1. Open Test Explorer: Go to the top menu: Test > Test Explorer (or press Ctrl + E, T).
-    2. Build the Solution: Click Build > Build Solution. The Test Explorer automatically scans your code for methods marked with the [Test] attribute.
-    3. Run All: Click the Run All button (Green Play icon) in the Test Explorer window.
-    4. Analyze Results:
-    * ✅ Green Check: The test passed successfully.
-    * ❌ Red X: The test failed. Check the Test Detail Summary at the bottom for the error message and Stack Trace.
+Build the solution, open **Test > Test Explorer** and group by namespace/category. Run unit and integration fixtures normally.
+Select the explicit E2E fixture deliberately only after configuring its test endpoint.
 
 <a id="debugging-test"></a>
 ### Debugging a Specific Test
-If a test is failing within the Business or Data layers:
 
-    1. Right-click the specific test in Test Explorer.
-    2. Select Debug.
-    3. Visual Studio will hit your breakpoints, allowing you to inspect the finalConnString or logic flow in real-time.
+Right-click the test and choose **Debug**. Set breakpoints in the implementation under test. Do not inspect or log live credentials.
 
 <a id="testing-example"></a>
 ### Example Test Structure
 
-```bash
+```csharp
 using NUnit.Framework;
-using OPAOWebService.Utils;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Xml.Linq;
+using OPAOWebService.Business.Validators;
 
-namespace OPAOWebService.Test.Unit.Utils
+[TestFixture, Category("Unit")]
+public class AppraisalRuleTests
 {
-    [TestFixture]
-    public class CommentUtilTests
+    [Test]
+    public void MismatchedTotal_IsRejected()
     {
-        #region Happy Paths 
-        [Test]
-        [Category("HappyPath")]
-        public void GetNoteNumbers_SingleValidElement_ReturnsCorrectId()
-        {
-            var elements = new List<XElement> { new XElement("COMNT", new XElement("COMNTNO", "101")) };
-            var result = CommentUtil.GetNoteNumbers(elements);
-            Assert.That(result, Is.EqualTo(new List<int> { 101 }));
-        }
+        var validator = new AppraisedValidator(10, 20, 40);
+        Assert.That(validator.IsValid(), Is.False);
+        Assert.That(validator.ErrorMessage, Does.Contain("Computation Mismatch"));
+    }
+}
 ```
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for test boundaries and keeping Markdown/Mermaid documentation synchronized.

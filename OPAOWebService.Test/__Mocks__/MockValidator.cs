@@ -1,4 +1,3 @@
-﻿using Microsoft.IdentityModel.Tokens.Experimental;
 using OPAOWebService.Business.Interfaces;
 using OPAOWebService.IasworldTransactionService;
 using OPAOWebService.Infrastructure.TransactionServiceProxy;

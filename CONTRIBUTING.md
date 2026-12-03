@@ -21,7 +21,7 @@ Thank you for contributing to `OPAOWebService`. Follow these guidelines to keep 
 
 ## Verification before opening a Pull Request
 
-Run the exact commands used by `.github/workflows/dotnet-ci.yml`:
+Build the solution and run both offline suites. The existing `.github/workflows/dotnet-ci.yml` runs the offline tests together; these filters also let you run each scope separately:
 
 ```powershell
 nuget restore OPAOWebService.sln
