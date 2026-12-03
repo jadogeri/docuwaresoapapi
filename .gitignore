@@ -1,0 +1,58 @@
+# --- Custom Secret Configs ---
+# Exclude the actual files containing secrets
+appSettings.config
+wcfEndpoints.config
+
+*.secret.config
+secrets.config
+
+# Do NOT ignore the templates so others can see the required keys
+# Allow templates in app config
+!*.template
+!*.sample
+
+# --- Databases & Local Data ---
+App_Data/
+*.mdf
+*.ldf
+
+# --- Visual Studio & DotNet ---
+bin/
+obj/
+*.suo
+*.userosscache
+*.sln.docstates
+*.patch
+*.tmp
+
+# --- Connected Services ---
+# Ignores metadata for WCF/Web Services, but allows generated Reference.cs for CI builds
+Connected\ Services/**/*
+Connected Services/**/*
+!Connected\ Services/**/
+!Connected Services/**/
+!Connected\ Services/**/Reference.cs
+!Connected Services/**/Reference.cs
+App_WebReferences/
+ClientConfig/
+*.disco
+*.wsdl
+*.xsd
+*.svcmap
+*.svclog
+*.svcinfo
+*.datasource
+
+# --- Packages & Publishing ---
+packages/
+node_modules/
+*.publish.xml
+*.pubxml
+*.pubxml.user
+.vs/
+
+# Logs
+logs
+
+# Code Coverage
+TestResults/

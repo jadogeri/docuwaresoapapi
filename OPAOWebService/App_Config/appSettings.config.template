@@ -1,0 +1,28 @@
+﻿<appSettings>
+	<!-- DATABASE CONNECTION START -->
+	<add key="DB_HOSTNAME" value="YOUR HOST NAME" />
+	<!-- {0} -->
+	<add key="DB_PORT" value="YOUR PORT" />
+	<!-- {1} -->
+	<add key="DB_SID" value="YOUR SID" />
+	<!-- {2} -->
+	<add key="DB_USERNAME" value="YOUR USERNAME" />
+	<!-- {3} -->
+	<add key="DB_PASSWORD" value="YOUR PASSWORD" />
+	<!-- {4} -->
+	<!-- DATABASE CONNECTION END -->
+	<!-- WEB ACCOUNT START -->
+
+	<add key="USERNAME" value="YOUR USERNAME" />
+	<add key="PASSWORD" value="YOUR PASSWORD" />
+	<add key="JUR" value="YOUR JURISDICTION" />
+	<!-- NOTE!! ONLY "Commit", "Save", "Validate" and "ForceCommit" are acceptable SUBMIT_MODE options.	-->
+
+	<add key="SUBMIT_MODE" value="Save" />
+
+	<add key="serilog:minimum-level" value="Information" />
+	<add key="serilog:using:File" value="Serilog.Sinks.File" />
+	<add key="serilog:write-to:File.path" value="logs\MyService-.txt" />
+	<add key="serilog:write-to:File.rollingInterval" value="Day" />
+
+</appSettings>

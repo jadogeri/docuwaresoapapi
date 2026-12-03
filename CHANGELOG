@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org).
+
+## [Unreleased]
+
+### Added
+- Personal property valuation updates (`UpdatePersonalPropertyValuation`) with distinct valuation total fields.
+- `ITransactionManager` interface and `IasWorldTransactionManager` single-responsibility methods (`Fetch`, `VerifyUnlocked`, `Validate`, and `Submit`).
+- `TransactionStatusCodes` static constants (`TransactionStatusCodes.SUCCESS` and `TransactionStatusCodes.FAILURE`) replacing raw integer literals.
+- Plain-English WSDL operation descriptions (`[WebMethod(Description = "...")]`) and `[XmlElement(IsNullable = true)]` parameter metadata for DocuWare Workflow Designer consumers.
+- Automated GitHub Actions CI workflow (`.github/workflows/dotnet-ci.yml`) running NuGet restore, MSBuild Release compilation, 394 `net10.0` unit tests, and `.trx` test result artifact uploads.
+- Repository governance and documentation files (`LICENSE.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, Pull Request checklist, and Bug Report issue template).
+
+### Changed
+- **Breaking:** Renamed `GetAssessmentUpdateStatus` / `UpdatePropertyValuation` to `UpdateRealPropertyValuation` across `IDocuwareWebService`, `DocuwareWebService`, `ITaxService`, and `TaxService` to distinguish real property (`CAMA_RES`) updates from personal property operations (requires refreshing the WSDL connection in DocuWare Administration).
+- Updated `TaxService` to depend on `ITransactionManager` and execute the 4-step `Fetch` -> `VerifyUnlocked` -> `Validate` -> `Submit` lifecycle.
+- Updated `Web.config` `wsHttpBinding` quotas (`maxReceivedMessageSize="2147483647"` and `<readerQuotas>`) to handle large iasWorld XML payloads.
+
+### Removed
+- **Breaking:** Removed `GetAssessmentUpdateStatus` from the public ASMX/WSDL contract.
+- Removed `[OperationContract]` attribute from internal `ITaxService` business interface.
+
+### Fixed
+- Resolved `System.ServiceModel.CommunicationException` (64 KB default message quota exceeded) when retrieving large property records from iasWorld.
+- Resolved CI build failure (`CS2001`) by tracking generated WCF `Reference.cs` in Git while keeping `.wsdl`, `.disco`, and `.xsd` metadata ignored.
+
+### Security
+- Excluded internal WSDL, DISCO, and XSD metadata files (`*.wsdl`, `*.disco`, `*.xsd`) from source control via `.gitignore`.
+- Isolated credentials (`USERNAME`, `PASSWORD`), Oracle connection strings, and WCF endpoint URLs in gitignored configuration files (`appSettings.config`, `App_Config\wcfEndpoints.config`).
+
+## - 2026-06-01
+
+### Added
+- Initial release of **OPAOWebService** (`DocuwareAPI`) providing SOAP/ASMX integration between DocuWare workflows, Oracle tax databases (`AASYSJUR`, `ASMT`), and Tyler Technologies' iasWorld Transaction Service.
+- Core input sanitization (`ValidationHelper`), domain validators (`TaxYearValidator`, `MetaValidator`, `AppraisedValidator`, `EmailValidator`), and `CAMA_RES` entity mapping (`Appraisal`, `Assessment`, `Note`, `Owner`).
+- Structured Serilog logging, Application Insights telemetry, and unit test suite (`OPAOWebService.Test`).
+
+[unreleased]: https://github.com
+: https://github.com

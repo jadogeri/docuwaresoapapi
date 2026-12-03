@@ -1,0 +1,8 @@
+﻿<client>
+	<endpoint 
+		address="YOUR CONNECTED SERVICE ADDRESS" 
+		binding="wsHttpBinding" 
+		bindingConfiguration="WSHttpBinding_ITransaction" 
+		contract="IasworldTransactionService.ITransaction" 
+		name="WSHttpBinding_ITransaction" />
+</client>
