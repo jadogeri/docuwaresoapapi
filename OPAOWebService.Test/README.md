@@ -9,7 +9,11 @@ The SDK is build tooling, not the test runtime.
 ```text
 OPAOWebService.Test/
 ├── E2E/
-│   └── SoapEndpointTests.cs
+│   ├── SoapEndpointTests.cs
+│   └── Support/
+│       ├── DummyDocuwareWebService.cs
+│       ├── DummyIasWorldServer.cs
+│       └── LocalAsmxServer.cs
 ├── Integration/
 │   └── ValuationPipelineTests.cs
 ├── Unit/
@@ -42,9 +46,10 @@ nuget restore OPAOWebService.sln
 msbuild OPAOWebService.sln /p:Configuration=Release /p:Platform="Any CPU" /restore
 dotnet test OPAOWebService.Test\OPAOWebService.Test.csproj -c Release --no-build --filter "FullyQualifiedName~.Unit."
 dotnet test OPAOWebService.Test\OPAOWebService.Test.csproj -c Release --no-build --filter "TestCategory=Integration"
+dotnet test OPAOWebService.Test\OPAOWebService.Test.csproj -c Release --no-build --filter "TestCategory=E2E"
 ```
 
-Offline unit and integration tests do not require Oracle, iasWorld or populated application configuration.
+All three suites run without Oracle, live iasWorld, credentials or populated application configuration.
 Existing unit fixtures keep their classic NUnit assertions through `GlobalUsings.cs`; new tests use constraints.
 Some older fixtures still check test doubles or contain inspection-only `Assert.Pass` calls. Those are not evidence of production behavior or live database coverage.
 
@@ -54,22 +59,40 @@ Some older fixtures still check test doubles or contain inspection-only `Assert.
 Only `ITaxRepository` and `ITransactionManager` are mocked. It checks normalized requests, land-use revision reasons, optional email omission, XML escaping, current assessment selection, next comment numbering, and failure short-circuits.
 It does not exercise Oracle SQL, deployed IIS, outbound WS-Security or the actual iasWorld service.
 
-## Opt-in E2E tests
+## Dummy-server E2E tests
 
-Deploy the application to a **non-production** IIS site first. The URL must end in `.asmx` and must not contain credentials, a query string or a fragment.
-If that deployment uses additional authentication, provision an approved test-access arrangement outside the repository; the fixture does not inject authentication credentials.
+No deployed service or `DOCUWARE_E2E_URL` is needed. `SoapEndpointTests` automatically starts two temporary, IPv4-loopback-only HTTP endpoints on available ports:
 
-```powershell
-$env:DOCUWARE_E2E_URL = "https://test-host/Services/DocuwareWebService.asmx"
-dotnet test OPAOWebService.Test\OPAOWebService.Test.csproj -c Release --no-build --filter "TestCategory=E2E"
+```mermaid
+flowchart LR
+    Test["HTTP test client"] --> ASMX["Actual ASP.NET ASMX dispatcher"]
+    ASMX --> Service["Inherited production DocuwareWebService WebMethod"]
+    Service --> Tax["Real TaxService and validators"]
+    Tax --> Repo["Deterministic test-only tax repository"]
+    Tax --> Manager["Real IasWorldTransactionManager"]
+    Manager --> Proxy["Real TransactionServiceProxy and generated TransactionClient"]
+    Proxy --> Dummy["Loopback WCF dummy iasWorld server"]
 ```
 
-The category filter deliberately selects the `[Explicit]` fixture. An explicit selection without a valid URL fails setup rather than silently passing.
-Normal runs, including the existing GitHub Actions workflow, skip E2E. Run the command above explicitly from an environment that can reach the test deployment.
+`LocalAsmxServer` forwards loopback HTTP requests into a separate ASP.NET application domain using `HttpRuntime` and `SimpleWorkerRequest`.
+ASP.NET performs the real ASMX dispatch, parameter binding, SOAP serialization and WSDL generation; the helper does not fabricate SOAP responses.
+The test-only `DummyDocuwareWebService` subclass inherits the production WebMethod unchanged and injects the deterministic repository plus a loopback-only WCF client factory.
+The manager, proxy, generated client, business logic, validators and XML models are the production implementations.
 
-These tests fetch WSDL and send SOAP 1.1/1.2 requests with a missing parcel ID.
-They verify the deployed contract and real HTTP/ASMX failure mapping without reaching the valuation update or writing tax records.
-They are **not** successful live valuation-update tests. Such tests need separately approved disposable data, external-service configuration and cleanup.
+Fourteen tests cover WSDL, SOAP 1.1 and 1.2 successful updates, missing required input, invalid totals, optional email, escaped note text, unknown/missing parcels, locked records, malformed upstream XML and upstream validation/submission failures.
+Successful cases assert the dummy received `Fetch`, `Validate`, then `Submit`, along with expected transaction XML and `Save` mode.
+Failures assert processing stops at the correct boundary.
+
+E2E tests now run with ordinary `dotnet test` and the existing CI workflow; they are no longer `[Explicit]`.
+The fixture closes both servers, unloads the temporary ASP.NET application domain and removes its generated application directory.
+Run fixtures non-parallel to avoid ASP.NET host lifecycle interference.
+
+On Windows, HTTP.sys loopback hosting may require URL-reservation privileges. If the host reports access denied, use an authorized elevated Developer PowerShell for these local tests.
+No IIS installation or separately running server is needed, but the .NET Framework `System.Web`/ASMX runtime is required.
+
+These are hermetic application E2E tests, **not** a production deployment certification.
+Oracle is replaced by a deterministic repository, and the dummy uses `BasicHttpBinding` without real iasWorld WS-Security.
+The suite does not verify Oracle SQL, live iasWorld behavior, production WS-Security, HTTPS, IIS configuration or inbound authentication.
 
 ## Diagram exports
 
