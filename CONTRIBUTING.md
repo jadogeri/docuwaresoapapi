@@ -21,13 +21,14 @@ Thank you for contributing to `OPAOWebService`. Follow these guidelines to keep 
 
 ## Verification before opening a Pull Request
 
-Build the solution and run both offline suites. The existing `.github/workflows/dotnet-ci.yml` runs the offline tests together; these filters also let you run each scope separately:
+Build the solution and run all three hermetic suites. The existing `.github/workflows/dotnet-ci.yml` runs them together; these filters also let you run each scope separately:
 
 ```powershell
 nuget restore OPAOWebService.sln
 msbuild OPAOWebService.sln /p:Configuration=Release /p:Platform="Any CPU" /restore
 dotnet test OPAOWebService.Test\OPAOWebService.Test.csproj --configuration Release --no-build --filter "FullyQualifiedName~.Unit."
 dotnet test OPAOWebService.Test\OPAOWebService.Test.csproj --configuration Release --no-build --filter "TestCategory=Integration"
+dotnet test OPAOWebService.Test\OPAOWebService.Test.csproj --configuration Release --no-build --filter "TestCategory=E2E"
 ```
 
 ## Pull request guidelines
@@ -41,7 +42,7 @@ dotnet test OPAOWebService.Test\OPAOWebService.Test.csproj --configuration Relea
 
 - Put isolated implementation tests under `Unit/`. Mock a dependency, not the subject under test; verify calls and meaningful outputs instead of unconditional `Assert.Pass`.
 - Put multi-component, offline pipeline tests under `Integration/`. These exercise `DocuwareWebService`, `TaxService`, validators and XML models together, replacing Oracle and iasWorld at their interfaces. They are not live database or WCF integration tests.
-- Put deployed HTTP tests under `E2E/`, with `[Category("E2E")]` and `[Explicit]`. Select them explicitly only against a non-production IIS deployment. See the [test guide](OPAOWebService.Test/README.md) for commands and prerequisites.
+- Put hermetic HTTP tests under `E2E/`, with `[Category("E2E")]`. Use the local ASMX host and dummy iasWorld server under `E2E/Support/`; never add live endpoints, credentials or a test-mode switch to production startup. These tests run in normal CI. See the [test guide](OPAOWebService.Test/README.md) for commands, loopback hosting permissions and coverage limitations.
 - Keep the existing project/document titles. Update removed type and operation names to the actual source declarations.
 - Update `assets/designs/class_diagram.mermaid` and the identical README class diagram together. Regenerate the PNG exports after changing Mermaid sources; the source diagrams are authoritative.
 - The `PersonalPropertyStatusRequest`, `PersonalPropertyTransaction` and `Asset` types exist, but there is no public personal-property `[WebMethod]` yet. Do not document one as available.

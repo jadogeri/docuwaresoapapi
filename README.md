@@ -293,7 +293,9 @@ Tracked directories and selected key files are shown below. Generated `bin/`, `o
 │   ├── packages.config
 │   └── web.config
 ├── OPAOWebService.Test/
-│   ├── E2E/SoapEndpointTests.cs
+│   ├── E2E/
+│   │   ├── SoapEndpointTests.cs
+│   │   └── Support/                   # Local ASMX host and dummy iasWorld server
 │   ├── Integration/ValuationPipelineTests.cs
 │   ├── Unit/                          # Mirrors tested application areas
 │   ├── __Mocks__/
@@ -532,7 +534,7 @@ The test suite does not establish production readiness, inbound authentication o
 <a id="testing-the-service"></a>
 ## **🧪 Testing the Service**
 
-The suite has three scopes: isolated unit tests, offline multi-component integration tests and opt-in deployed SOAP E2E smoke tests.
+The suite has three scopes: isolated unit tests, offline multi-component integration tests and hermetic SOAP E2E tests backed by a local dummy server.
 The [test guide](OPAOWebService.Test/README.md) documents prerequisites, limitations and the detailed folder layout.
 
 From a Visual Studio Developer PowerShell at the repository root:
@@ -542,23 +544,19 @@ nuget restore OPAOWebService.sln
 msbuild OPAOWebService.sln /p:Configuration=Release /p:Platform="Any CPU" /restore
 dotnet test OPAOWebService.Test\OPAOWebService.Test.csproj -c Release --no-build --filter "FullyQualifiedName~.Unit."
 dotnet test OPAOWebService.Test\OPAOWebService.Test.csproj -c Release --no-build --filter "TestCategory=Integration"
-```
-
-For an existing **non-production** IIS deployment:
-
-```powershell
-$env:DOCUWARE_E2E_URL = "https://test-host/Services/DocuwareWebService.asmx"
 dotnet test OPAOWebService.Test\OPAOWebService.Test.csproj -c Release --no-build --filter "TestCategory=E2E"
 ```
 
-E2E tests are `[Explicit]`: ordinary runs skip them. They verify WSDL plus SOAP 1.1/1.2 failure responses using an empty parcel ID, without submitting tax changes.
-They do not verify successful live updates. The existing CI command runs the offline unit and integration tests together and skips explicit E2E tests. Use the commands above to select a scope or opt into E2E locally.
+E2E tests automatically start a temporary ASP.NET ASMX application and a loopback WCF dummy iasWorld server.
+They exercise the real inherited WebMethod, `TaxService`, validators, transaction manager, proxy and generated WCF client over HTTP/SOAP, with only the Oracle repository and outbound client configuration replaced.
+They verify WSDL, successful SOAP 1.1/1.2 updates, XML output and failure handling without live credentials or tax records.
+The existing CI command now includes E2E automatically; there is no endpoint environment variable or `[Explicit]` selection required.
+This validates the hermetic application pipeline, not live Oracle, production WS-Security or IIS deployment settings. See the test guide for Windows loopback hosting permissions.
 
 <a id="testing-explorer"></a>
 ### Running Tests via Test Explorer
 
-Build the solution, open **Test > Test Explorer** and group by namespace/category. Run unit and integration fixtures normally.
-Select the explicit E2E fixture deliberately only after configuring its test endpoint.
+Build the solution, open **Test > Test Explorer** and group by namespace/category. Run unit, integration and E2E fixtures normally; the E2E fixture manages its own local servers.
 
 <a id="debugging-test"></a>
 ### Debugging a Specific Test
