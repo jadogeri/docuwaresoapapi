@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat Code Coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          
+          <Exclude>
+            <!-- 📁 Omit by folder paths (Use wildcards) -->
+            [**]*/Migrations/*          <!-- Omits Entity Framework migrations -->
+            [**]*/Generated/*           <!-- Omits any folder named Generated -->
+            [**]*/obj/*                 <!-- Omits compiler asset folders -->
+            [**]*/bin/*                 <!-- Omits build bin folders -->
+            
+            <!-- 🧪 Omit by project name pattern -->
+            [*.Tests]*                  <!-- Omits test files from covering themselves -->
+          </Exclude>
+          
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

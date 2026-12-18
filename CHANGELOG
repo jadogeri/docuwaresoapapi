@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+The format is based on [Keep a Changelog](https://keepachangelog.com),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
@@ -32,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - Excluded internal WSDL, DISCO, and XSD metadata files (`*.wsdl`, `*.disco`, `*.xsd`) from source control via `.gitignore`.
 - Isolated credentials (`USERNAME`, `PASSWORD`), Oracle connection strings, and WCF endpoint URLs in gitignored configuration files (`appSettings.config`, `App_Config\wcfEndpoints.config`).
 
-## - 2026-06-01
+## [v1.0.0] - 2026-06-01
 
 ### Added
 - Initial release of **OPAOWebService** (`DocuwareAPI`) providing SOAP/ASMX integration between DocuWare workflows, Oracle tax databases (`AASYSJUR`, `ASMT`), and Tyler Technologies' iasWorld Transaction Service.
@@ -40,4 +40,4 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - Structured Serilog logging, Application Insights telemetry, and unit test suite (`OPAOWebService.Test`).
 
 [unreleased]: https://github.com
-: https://github.com
+[v1.0.0]: https://github.com

@@ -16,7 +16,6 @@ C# ASP.NET ASMX SOAP service that accepts DocuWare property valuation updates an
 
 ## Authors
 
-- [joseph adogeri](https://www.github.com/jadogeri)
 - [josephadogeriopao](https://github.com/josephadogeriopao)
 
 ## 📋 Table of Contents

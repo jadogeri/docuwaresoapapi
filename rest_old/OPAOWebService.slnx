@@ -1,0 +1,21 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Folder Name="/Solution Items/">
+    <File Path="CodeCoverage.runsettings" />
+  </Folder>
+  <Project Path="OPAOWebService.Client/OPAOWebService.Client.esproj">
+    <Build />
+    <Deploy />
+  </Project>
+  <Project Path="OPAOWebService.ConfigTool/OPAOWebService.ConfigTool.csproj">
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
+  <Project Path="OPAOWebService.Server/OPAOWebService.Server.csproj">
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
+  <Project Path="OPAOWebService.Shared/OPAOWebService.Shared.shproj" Id="ea8fd965-56fd-4dc9-b73e-31ab5b8bac1c" />
+  <Project Path="OPAOWebService.Tests/OPAOWebService.Tests.csproj" Id="5113dbce-76eb-480f-926b-cfe90d594a0e" />
+</Solution>
