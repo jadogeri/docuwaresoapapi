@@ -56,3 +56,7 @@ logs
 
 # Code Coverage
 TestResults/
+
+# Local SQLite database, Data Protection keys, and Serilog logs
+instance/
+logs/

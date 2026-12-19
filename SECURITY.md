@@ -1,25 +1,25 @@
-# Security policy
+# Security Policy — OPAOWebService v2.0.0
 
-## Reporting vulnerabilities
+**Version:** 2.0.0  
+**Date:** December 18, 2026  
 
-Do not post exploit details, stack traces, internal hostnames, or credentials in GitHub issues or pull requests. Report suspected vulnerabilities privately to the repository maintainer (`@josephadogeriopao`) or the Orleans Parish Assessor's Office (OPAO) IT Manager via official internal communication channels. No public response SLA is promised.
+## Reporting Vulnerabilities
 
-## Security boundaries
+Do not post exploit details, stack traces, internal hostnames, or credentials in GitHub issues or pull requests. Report suspected vulnerabilities privately to the repository maintainer (`@jadogeri`) or the Orleans Parish Assessor's Office (OPAO) IT Manager via official internal communication channels.
 
-- **Web Service Entry Point (`DocuwareWebService.asmx`):** Exposed strictly to authorized DocuWare workflow consumers over HTTPS/TLS (`TransportWithMessageCredential` on downstream iasWorld WCF calls).
-- **Input Validation:** All incoming parameters (`ParcelId`, `ReasonCode`, `ManualCode`, `Notes`, `EmailAddress`, and numeric valuation fields) are sanitized via `ValidationHelper` and validated through dedicated domain validators (`TaxYearValidator`, `MetaValidator`, `AppraisedValidator`, `EmailValidator`) before constructing database queries or iasWorld transactions.
-- **Database Access (`TaxRepository`):** Parameterized Oracle SQL queries (`Oracle.ManagedDataAccess`) are enforced across all repository operations to prevent SQL injection.
-- **Transaction Lock Verification:** Parcels are checked via `ITransactionManager.VerifyUnlocked` before building or submitting valuation updates so active iasWorld transactions are never overwritten.
-- **Secrets & Endpoint Configuration:** Credentials (`USERNAME`, `PASSWORD`), Oracle connection settings, and WCF service URLs belong in gitignored local files (`OPAOWebService/App_Config/appSettings.config` and `OPAOWebService/App_Config/wcfEndpoints.config`) or secure deployment configuration—never in source control, unit tests, or CI logs. The tracked `OPAOWebService/web.config` contains the hosting configuration and references those external files; it must not contain secrets.
-- **WSDL & Metadata Hygiene:** Generated WCF proxy contracts (`Reference.cs`) are tracked for CI builds, while internal `.wsdl`, `.disco`, and `.xsd` metadata files remain excluded via `.gitignore`.
-- **Logging (`Serilog` / Application Insights):** Operational logs record Parcel IDs, tax years, and sanitized status messages. Do not log passwords, SOAP security headers, or raw taxpayer PII.
+## Security Boundaries (v2.0.0)
 
-## Deployment & Distribution
+- **Shared Authentication & Pre-CoreWCF Token Guard:** Both REST (`POST /api/v1/auth/authenticate`) and CoreWCF (`Authenticate`) issue HMAC-SHA256 JWT Bearer tokens backed by Argon2id credential verification. `CoreWcfTokenGuardMiddleware` intercepts all protected `/OPAOService.svc` calls before CoreWCF runs and returns HTTP `401` (`s:Client.Unauthorized`) on missing or invalid tokens.
+- **No Windows Authentication:** Negotiate / Kerberos / NTLM Windows Authentication is intentionally excluded. IIS sites must keep Anonymous Authentication enabled and Windows Authentication disabled.
+- **Role-Based Access Control (RBAC):** Policy-based authorization (`RootOnly`, `AssessorAdmin`, `AssessorOrAbove`, `AuthenticatedUser`) restricts user/role administration exclusively to active `Root` users. Disabled users (`IsActive = false`) are blocked from both REST and SOAP authentication.
+- **Input Validation & Strict Serialization:** REST auth and admin DTOs enforce `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]`. Valuation inputs are sanitized via `ValidationHelper` and validated through domain validators (`TaxYearValidator`, `MetaValidator`, `AppraisedValidator`, `EmailValidator`).
+- **Database Access:** Parameterized **Dapper** queries are enforced across both Oracle (`Oracle.ManagedDataAccess.Core`) and SQLite (`Microsoft.Data.Sqlite`) repositories to prevent SQL injection.
+- **Idempotency & Audit Trail:** `IdempotencyService` blocks duplicate `CAMA_RES` valuation submissions within a short window, and `AuditLogs` records actor, timestamp, valuation totals, status, and W3C `traceId`.
+- **Secrets Management:** Production secrets (`JwtSettings__SecretKey`, `ORACLE_PASSWORD`, `IAS_PASSWORD`, `SEED_ADMIN_PASSWORD`, `SECURITY_KEY`) must be configured via **IIS Application Pool Environment Variables** in Production or **`.NET User Secrets`** in Development—never committed to Git.
+- **Secrets Redaction & Security Headers:** `SecretsMaskingEnricher` redacts passwords, tokens, and connection-string secrets from Serilog JSON logs. `SecurityHeadersMiddleware` sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, and `Content-Security-Policy`, alongside HSTS, CORS origin restrictions, Anti-Forgery tokens, and Rate Limiting.
+- **Data Protection API:** ASP.NET Core Data Protection keys persist to `C:\Keys\OPAOWebService\` on IIS with restricted NTFS ACLs (`IIS AppPool\OPAOWebServicePool` Modify only).
 
-- Proprietary software owned by the Orleans Parish Assessor's Office (OPAO); unauthorized distribution or external hosting is prohibited.
-- Disable the public ASMX browser test/help page (`<webServices><protocols><remove name="Documentation" /></protocols></webServices>`) in production IIS configurations if external network access is reachable.
+## Verification Checks
 
-## Dependency & CI checks
-
-- Run `nuget restore OPAOWebService.sln` and review NuGet security advisories (`NU1902` / `NU1903`) reported during `msbuild` in GitHub Actions.
-- All pull requests must pass `msbuild` Release compilation and all unit tests in `OPAOWebService.Test` before merging to `main`.
+- Run `dotnet test OPAOWebService/OPAOWebService.Test/OPAOWebService.Test.csproj` to verify all `WebApplicationFactory<Program>` integration and security tests pass.
+- Run `npm run build` in `OPAOWebService/opaowebservice.client` and review `npm audit` and NuGet advisories before production releases.

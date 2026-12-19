@@ -1,14 +1,19 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using CoreWCF;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using OPAOWebService.Server.Business.Interfaces;
 using OPAOWebService.Server.Data.Constants;
 using OPAOWebService.Server.DTO.Requests;
 using OPAOWebService.Server.DTO.Responses;
 using OPAOWebService.Server.Infrastructure.Helpers;
+using OPAOWebService.Server.Infrastructure.Logging;
+using OPAOWebService.Server.Models.Entities;
 using OPAOWebService.Server.Services.Interfaces;
-using Serilog;
 using ValidationException = OPAOWebService.Server.Models.Exceptions.ValidationException;
 using ParcelLockedException = OPAOWebService.Server.Models.Exceptions.ParcelLockedException;
 
@@ -16,11 +21,11 @@ namespace OPAOWebService.Server.Services
 {
     /// <summary>
     /// CoreWCF SOAP service implementation for DocuWare integration.
-    /// Acts as the entry point for external assessment and personal property update requests.
+    /// Shares IAuthService with REST controllers and enforces idempotency + audit trail logging.
     /// </summary>
     /// <remarks>
     /// <para><strong>Author:</strong> Joseph Adogeri</para>
-    /// <para><strong>Since:</strong> 17-DEC-2026</para>
+    /// <para><strong>Since:</strong> 18-DEC-2026</para>
     /// <para><strong>Version:</strong> 2.0.0</para>
     /// <para><strong>File:</strong> OPAOService.cs</para>
     /// </remarks>
@@ -30,14 +35,66 @@ namespace OPAOWebService.Server.Services
     public class OPAOService : ICamaResSoapService
     {
         private readonly ITaxService _taxService;
+        private readonly IAuthService _authService;
+        private readonly IAuditService _auditService;
+        private readonly IIdempotencyService _idempotencyService;
+        private readonly IHttpContextAccessor _httpContextAccessor;
+        private readonly ILogger<OPAOService> _logger;
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="OPAOService"/> class.
-        /// </summary>
-        /// <param name="taxService">The tax service implementation.</param>
-        public OPAOService(ITaxService taxService)
+        public OPAOService(
+            ITaxService taxService,
+            IAuthService authService,
+            IAuditService auditService,
+            IIdempotencyService idempotencyService,
+            IHttpContextAccessor httpContextAccessor,
+            ILogger<OPAOService> logger)
         {
             _taxService = taxService ?? throw new ArgumentNullException(nameof(taxService));
+            _authService = authService ?? throw new ArgumentNullException(nameof(authService));
+            _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+            _idempotencyService = idempotencyService ?? throw new ArgumentNullException(nameof(idempotencyService));
+            _httpContextAccessor = httpContextAccessor ?? throw new ArgumentNullException(nameof(httpContextAccessor));
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        }
+
+        /// <inheritdoc />
+        public async Task<SoapAuthenticateResponse> Authenticate(SoapAuthenticateRequest request)
+        {
+            if (request == null || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
+            {
+                return new SoapAuthenticateResponse
+                {
+                    StatusCode = TransactionStatusCodes.FAILURE,
+                    Message = "Email and Password are required."
+                };
+            }
+
+            var (authResult, error) = await _authService.AuthenticateAsync(new AuthenticateRequest
+            {
+                Email = request.Email,
+                Password = request.Password
+            });
+
+            if (authResult == null)
+            {
+                _logger.LogAuthFailed(request.Email, "SOAP");
+                return new SoapAuthenticateResponse
+                {
+                    StatusCode = TransactionStatusCodes.FAILURE,
+                    Message = error ?? "Invalid email or password."
+                };
+            }
+
+            _logger.LogAuthSucceeded(authResult.Email, authResult.Role, "SOAP");
+            return new SoapAuthenticateResponse
+            {
+                StatusCode = TransactionStatusCodes.SUCCESS,
+                Message = "Authenticated successfully.",
+                Token = authResult.Token,
+                TokenType = authResult.TokenType,
+                ExpiresIn = authResult.ExpiresIn,
+                Role = authResult.Role
+            };
         }
 
         /// <inheritdoc />
@@ -52,7 +109,9 @@ namespace OPAOWebService.Server.Services
                 });
             }
 
-            return ExecuteWebMethodAsync(request.ParcelId, async () =>
+            string actor = _httpContextAccessor.HttpContext?.User?.FindFirst(ClaimTypes.Email)?.Value ?? "soap-client";
+
+            return ExecuteWebMethodAsync(request.ParcelId, actor, request, async () =>
             {
                 string cleanedParcelId = ValidationHelper.ParseRequiredString(request.ParcelId, "ParcelId");
                 string cleanedManualCode = ValidationHelper.ParseRequiredString(request.ManualCode, "ManualCode");
@@ -60,28 +119,63 @@ namespace OPAOWebService.Server.Services
                 string cleanedNotes = ValidationHelper.ParseRequiredString(request.Notes, "Notes");
                 string cleanedEmail = request.EmailAddress?.ToUpperInvariant().Trim() ?? string.Empty;
 
-                Log.Information("Started property update for ParcelId: {ParcelId}", cleanedParcelId);
-
-                var sanitizedRequest = new CamaResTransactionRequest
+                string idempotencyKey = $"CAMA_RES:{cleanedParcelId}:{DateTime.UtcNow.Year}:{request.RevisedLand}:{request.RevisedBldg}:{request.RevisedTot}";
+                if (!_idempotencyService.TryAcquire(idempotencyKey, out var duplicateMsg))
                 {
-                    ParcelId = cleanedParcelId,
-                    ReasonCode = cleanedReasonCode,
-                    RevisedLand = request.RevisedLand,
-                    RevisedBldg = request.RevisedBldg,
-                    RevisedTot = request.RevisedTot,
-                    Notes = cleanedNotes,
-                    ManualCode = cleanedManualCode,
-                    EmailAddress = cleanedEmail
-                };
+                    _logger.LogDuplicateTransactionBlocked(idempotencyKey);
+                    return new CamaResTransactionResponse
+                    {
+                        StatusCode = TransactionStatusCodes.FAILURE,
+                        Message = duplicateMsg ?? "Duplicate transaction detected."
+                    };
+                }
 
-                await _taxService.UpdateRealPropertyValuationAsync(sanitizedRequest);
-
-                Log.Information("Successful property update for ParcelId: {ParcelId}", cleanedParcelId);
-                return new CamaResTransactionResponse
+                try
                 {
-                    StatusCode = TransactionStatusCodes.SUCCESS,
-                    Message = "Success"
-                };
+                    _logger.LogValuationStarted(cleanedParcelId, actor);
+
+                    var sanitizedRequest = new CamaResTransactionRequest
+                    {
+                        ParcelId = cleanedParcelId,
+                        ReasonCode = cleanedReasonCode,
+                        RevisedLand = request.RevisedLand,
+                        RevisedBldg = request.RevisedBldg,
+                        RevisedTot = request.RevisedTot,
+                        Notes = cleanedNotes,
+                        ManualCode = cleanedManualCode,
+                        EmailAddress = cleanedEmail
+                    };
+
+                    var result = await _taxService.UpdateRealPropertyValuationAsync(sanitizedRequest);
+
+                    _idempotencyService.Complete(idempotencyKey, result.Message ?? "Success");
+                    _logger.LogValuationCompleted(cleanedParcelId, "SUCCESS");
+
+                    await _auditService.EnqueueAuditAsync(new AuditLogEntry
+                    {
+                        Actor = actor,
+                        Action = "SOAP_UPDATE_REAL_PROPERTY",
+                        ParcelId = cleanedParcelId,
+                        TaxYear = DateTime.UtcNow.Year,
+                        RevisedLand = request.RevisedLand,
+                        RevisedBldg = request.RevisedBldg,
+                        RevisedTot = request.RevisedTot,
+                        Status = "SUCCESS",
+                        Message = result.Message ?? "Success",
+                        TraceId = Activity.Current?.Id
+                    });
+
+                    return new CamaResTransactionResponse
+                    {
+                        StatusCode = TransactionStatusCodes.SUCCESS,
+                        Message = result.Message ?? "Success"
+                    };
+                }
+                catch
+                {
+                    _idempotencyService.Release(idempotencyKey);
+                    throw;
+                }
             });
         }
 
@@ -91,15 +185,10 @@ namespace OPAOWebService.Server.Services
             return _taxService.ShowEnvironmentDataFields();
         }
 
-        /// <summary>
-        /// Executes an asynchronous SOAP operation within a centralized exception-handling and logging pipeline.
-        /// </summary>
-        /// <typeparam name="TResponse">The response contract type inheriting from <see cref="BaseTransactionResponse"/>.</typeparam>
-        /// <param name="parcelId">The Parcel ID associated with the request for logging context.</param>
-        /// <param name="operation">The asynchronous operation delegate to execute.</param>
-        /// <returns>A populated <typeparamref name="TResponse"/> indicating success or error details.</returns>
-        private static async Task<TResponse> ExecuteWebMethodAsync<TResponse>(
+        private async Task<TResponse> ExecuteWebMethodAsync<TResponse>(
             string? parcelId,
+            string actor,
+            CamaResTransactionRequest request,
             Func<Task<TResponse>> operation)
             where TResponse : BaseTransactionResponse, new()
         {
@@ -111,32 +200,39 @@ namespace OPAOWebService.Server.Services
             }
             catch (ParcelLockedException ex)
             {
-                Log.Warning("Parcel Locked for {ParcelId}: {FileName}", safeParcelId, ex.FileName);
                 string detail = ex.LockedInformation != null ? $" (Locked by: {ex.LockedInformation.Owner})" : string.Empty;
-                return new TResponse
-                {
-                    StatusCode = TransactionStatusCodes.FAILURE,
-                    Message = $"{ex.Message}{detail}"
-                };
+                string message = $"{ex.Message}{detail}";
+                await RecordFailureAuditAsync(actor, safeParcelId, request, message);
+                return new TResponse { StatusCode = TransactionStatusCodes.FAILURE, Message = message };
             }
             catch (ValidationException ex)
             {
-                Log.Warning("Validation Failed for {ParcelId}: {Message}", safeParcelId, ex.Message);
-                return new TResponse
-                {
-                    StatusCode = TransactionStatusCodes.FAILURE,
-                    Message = ex.Message
-                };
+                await RecordFailureAuditAsync(actor, safeParcelId, request, ex.Message);
+                return new TResponse { StatusCode = TransactionStatusCodes.FAILURE, Message = ex.Message };
             }
             catch (Exception ex)
             {
-                Log.Error(ex, "Unexpected error updating property valuation for {ParcelId}", safeParcelId);
-                return new TResponse
-                {
-                    StatusCode = TransactionStatusCodes.FAILURE,
-                    Message = ex.Message
-                };
+                _logger.LogError(ex, "Unexpected error updating property valuation for {ParcelId}", safeParcelId);
+                await RecordFailureAuditAsync(actor, safeParcelId, request, ex.Message);
+                return new TResponse { StatusCode = TransactionStatusCodes.FAILURE, Message = ex.Message };
             }
+        }
+
+        private Task RecordFailureAuditAsync(string actor, string parcelId, CamaResTransactionRequest request, string message)
+        {
+            return _auditService.EnqueueAuditAsync(new AuditLogEntry
+            {
+                Actor = actor,
+                Action = "SOAP_UPDATE_REAL_PROPERTY",
+                ParcelId = parcelId,
+                TaxYear = DateTime.UtcNow.Year,
+                RevisedLand = request.RevisedLand,
+                RevisedBldg = request.RevisedBldg,
+                RevisedTot = request.RevisedTot,
+                Status = "FAILURE",
+                Message = message,
+                TraceId = Activity.Current?.Id
+            });
         }
     }
 }
