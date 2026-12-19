@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TransactionTemplate name="CAMA_RES" version="2.0.0">
+  <Description>Embedded XML template for residential real property valuation updates in iasWorld.</Description>
+  <RequiredFields>
+    <Field>ParcelId</Field>
+    <Field>ReasonCode</Field>
+    <Field>ManualCode</Field>
+    <Field>Notes</Field>
+    <Field>RevisedLand</Field>
+    <Field>RevisedBldg</Field>
+    <Field>RevisedTot</Field>
+  </RequiredFields>
+</TransactionTemplate>

@@ -1,16 +1,6 @@
-This file explains how Visual Studio created the project.
+# Changelog — opaowebservice.client
 
-The following tools were used to generate this project:
-- create-vite
-
-The following steps were used to generate this project:
-- Create react project with create-vite: `npm init --yes vite@latest "opaowebservice.client" -- --template=react-ts  --no-rolldown --no-immediate --eslint`.
-- Update `vite.config.ts` to set up proxying and certs.
-- Add `@type/node` for `vite.config.js` typing.
-- Update `App` component to fetch and display weather information.
-- Create project file (`opaowebservice.client.esproj`).
-- Create `launch.json` to enable debugging.
-- Add project to solution.
-- Update proxy endpoint to be the backend server endpoint.
-- Add project to the startup projects list.
-- Write this file.
+## [2.0.0] - 2026-12-18
+- Merged and enhanced `rest_old` React SPA (Redux Toolkit / RTK Query, React Router v7, Login, Reset Password, Telemetry Logs) into `OPAOWebService/opaowebservice.client`.
+- Redesigned `SoapTester.tsx` into a professional enterprise CoreWCF WSDL Workbench with Bearer token acquisition/injection, Form Builder / Raw XML editor, formatted XML response viewer, latency/trace badges, and invocation history.
+- Added Root User & Role Administration console (`AdminUsersRoles.tsx`), Audit Trail (`AuditTrail.tsx`), System Health Overview (`Dashboard.tsx`), Account Security (`AccountSecurity.tsx`), and SignalR real-time notifications (`useSignalRNotifications.ts`).
